@@ -6,9 +6,14 @@
           content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="ie=edge">
     <title>Document</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.6.1/sockjs.min.js" integrity="sha512-1QvjE7BtotQjkq8PxLeF6P46gEpBRXuskzIVgjFpekzFVF4yjRgrQvTG1MTOJ3yQgvTteKAcO7DSZI92+u/yZw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js" integrity="sha512-iKDtgDyTHjAitUDdLljGhenhPwrbBfqTKWO1mkhSFH3A7blITC9MhYon6SjnMhp4o0rADGw9yAC6EW4t5a4K3g==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <style>
         /* 1. 기본 초기화  */
-        * { box-sizing: border-box }
+        * {
+            box-sizing: border-box
+        }
+
         body {
             margin: 20px;
             background-color: #f5f5f5;
@@ -106,131 +111,131 @@
     </style>
 </head>
 <body>
-    <div class="container">
-        <div class="header">
-            <h3>채팅방(SSE)</h3>
-            <p>실시간 채팅 - 푸쉬서버</p>
-        </div>
+<div class="container">
+    <div class="header">
+        <h3>채팅방(Websocket)</h3>
+        <p>실시간 채팅 - 양방향 전이중 통신</p>
+    </div>
 
-        <div class="chat-box" id="chatBox">
-            <!-- 반복 시작 -->
-            {{#chatList}}
+    <div class="chat-box" id="chatBox">
+        <!-- 반복 시작 -->
+        {{#chatList}}
             <div class="msg-wrap">
                 <div class="msg-box">
                     <span class="name">{{sender}}</span>
                     <span class="msg">{{message}}</span>
                 </div>
             </div>
-            {{/chatList}}
-            <!-- 반복 종료 -->
-        </div>
-
-        <form id="chatForm" method="post" class="input-area">
-            <input type="text" id="sender" name="sender" value="익명" class="input-sender" required>
-            <input type="text" id="message" name="message" placeholder="내용을 입력..." class="input-msg" autofocus>
-            <button type="submit" class="btn-send">전송</button>
-        </form>
+        {{/chatList}}
+        <!-- 반복 종료 -->
     </div>
-    <script>
-        // 1. 화면에 스크롤 바닥 고정
-        const chatBox = document.getElementById('chatBox');
-        const chatForm = document.getElementById('chatForm');
+
+    <form id="chatForm" method="post" class="input-area">
+        <input type="text" id="sender" name="sender" value="익명" class="input-sender" required>
+        <input type="text" id="message" name="message" placeholder="내용을 입력..." class="input-msg" autofocus>
+        <button type="submit" class="btn-send">전송</button>
+    </form>
+</div>
+
+<script>
+    const chatBox = document.getElementById("chatBox");
+    const chatForm = document.getElementById("chatForm");
+
+    // 스크롤 바닥 고정
+    chatBox.scrollTop = chatBox.scrollHeight;
+
+    let stompClient = null;
+
+    // 1. 연결 요청 함수
+    function connect() {
+        // SockJS는 웹 소켓을 지원하지 않는 브라우저에 웹소켓을 사용하도록 지원
+        // SockJS를 사용해서 서버측 웹 소켓 엔드포인트와 연결 시도
+        const socket = new SockJS('/ws-stomp');
+
+        // 생성된 SockJS 객체 위에 STOMP 프로토콜을 얹습니다.
+        stompClient = Stomp.over(socket);
+
+        // 콜백 메서드 등록 및 핸들러 처리
+        // stompClient.connect(header, onConnected, onError)
+        stompClient.connect({}, function (frame) {
+            // 연결 성공 시
+            console.log(frame);
+
+            // 구독 설정
+            // - /sub/chat/room1 경로를 구독
+            stompClient.subscribe('/sub/chat/room1', function (res) {
+                // 메세지가 오면 -> 화면에 표시 할 예정
+                showMessage(res.body);
+            });
+        });
+    } // end of connect();
+
+    function showMessage(msg) {
+        // "홍길동:메세지" 형태로 옴
+        const separatorIndex = msg.indexOf(":");
+        let sender = "알수없음";
+        let message = msg;
+
+        if (separatorIndex !== -1) {
+            sender = msg.substring(0, separatorIndex);
+            message = msg.substring(separatorIndex + 1);
+        }
+
+        const msgWrap = document.createElement("div");
+        msgWrap.className = 'msg-wrap';
+
+        const msgBox = document.createElement("div");
+        msgBox.className = 'msg-box';
+
+        const nameSpan = document.createElement("span");
+        nameSpan.className = 'name';
+        nameSpan.textContent = sender;
+
+        const msgSpan = document.createElement("span");
+        msgSpan.className = 'msg';
+        msgSpan.textContent = message;
+
+        msgBox.appendChild(nameSpan);
+        msgBox.appendChild(msgSpan);
+
+        msgWrap.appendChild(msgBox);
+
+        chatBox.appendChild(msgWrap);
         chatBox.scrollTop = chatBox.scrollHeight;
+    }
+    // 서버측으로 stomp 이용해서 메세지를 전송
+    function sendMessage(sender, message) {
+        if (stompClient) {
 
-        // 2. SSE 연결 설정
-        // - EventSource js API (SSE 처리하기 위해 제공)
-        //  > 하나의 논리적인 연결 지속되는 선을 요청
-        // /sse/connect 서버 측과 클라이언트 간의 약속
-        const eventSource = new EventSource("/sse/connect");
-        eventSource.onopen = () => console.log("연결 성공");
-        eventSource.onerror = () => console.log("SSE 연결 에러 (자동연결 재 시도)");
-        // 페이지 종료 시 연결 종료
-        window.addEventListener("beforeunload", () => {
-            eventSource.close();
-        })
+            // "send:message" -> JSON 형식으로 보내기
+            const payload = {
+                'sender': sender,
+                'message': message
+            };
 
-        eventSource.addEventListener('newMessage', (event) => {
-            // 데이터 형식 : "Sender: Message"
-            const rawData = event.data;
+            stompClient.send("/pub/chat/message", {}, JSON.stringify(payload));
+        }
+    }
 
-            // 홍길동: 안녕하세요
-            const separatorIndex = rawData.indexOf(":")
-            let sender = "익명";
-            let message = rawData;
+    // 폼 제출 이벤트
+    chatForm.addEventListener("submit", function (event) {
+       event.preventDefault(); // 기존 submit 이벤트 막기
 
-            if (separatorIndex !== -1) {
-                sender = rawData.substring(0, separatorIndex);
-                message = rawData.substring(separatorIndex + 1);
-            }
+       const sender = document.getElementById('sender').value;
+       const messageInput = document.getElementById('message');
+       const message = messageInput.value;
 
-            // DOM 요소 생성
-            const msgWrap = document.createElement("div");
-            msgWrap.className = "msg-wrap";
+       // 공백을 제거하고 값 (글자가) 있다면
+       if (message.trim()) {
+           sendMessage(sender, message);
+           // UI 초기화
+           messageInput.value = '';
+           messageInput.focus();
+       }
+    });
 
-            const msgBox = document.createElement("div");
-            msgBox.className = "msg-box";
-
-            const nameSpan = document.createElement("span");
-            nameSpan.className = "name";
-            nameSpan.textContent = sender
-
-            const msgSpan = document.createElement("span");
-            msgSpan.className = "msg";
-            msgSpan.textContent = message;
-
-            // 조립
-            msgBox.appendChild(nameSpan);
-            msgBox.appendChild(msgSpan);
-
-            msgWrap.appendChild(msgBox);
-
-            // 채팅창에 요소 추가
-            chatBox.appendChild(msgWrap);
-
-            // 스크롤을 바닥으로 이동
-            chatBox.scrollTop = chatBox.scrollHeight;
-
-        });
-
-        // form 기본 이벤트 제거
-        chatForm.addEventListener("submit", function (e) {
-            e.preventDefault(); // 기본 submit 이벤트 감지 (새로고침 방지)
-
-            const senderInput = document.getElementById("sender");
-            const messageInput = document.getElementById("message");
-
-            const sender = senderInput.value;
-            const message = messageInput.value;
-
-            if (!message.trim()) {
-                alert("메세지는 반드시 입력");
-                return;
-            }
-
-            // fetch 비동기 통신 처리
-            fetch("/sse/send", {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded'
-                },
-                // 폼 데이터 형식으로 변환 key=value --> sender="홍길동"&message="...."
-                body: new URLSearchParams({
-                    sender: sender,
-                    message: message
-                })
-            })
-                    .then(response => {
-                        // 전송 성공 시 입력창 비우기
-                        if (response.ok) {
-                            messageInput.value = "";
-                            messageInput.focus();
-                        } else {
-                            console.log("전송실패");
-                        }
-                    })
-                    .catch(error => console.log("에러 발생: ", error));
-        });
-
-    </script>
+    // 함수 호출
+    connect();
+</script>
 </body>
 </html>

@@ -1,4 +1,6 @@
 package org.demo.web_socket_step.sse.chat;
 
-public interface SseChatRepository {
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface SseChatRepository extends JpaRepository<Chat, Long> {
 }
